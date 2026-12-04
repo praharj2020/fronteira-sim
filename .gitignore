@@ -1,0 +1,10 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+.kotlin/
+# Nunca publicar a senha da assinatura
+SIGNING_PASSWORD.txt
