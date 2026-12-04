@@ -14,7 +14,7 @@ val appVersionCode: Int = appVersionName.split('.', '-')
     .let { it[0] * 1_000_000 + it[1] * 10_000 + it[2] }
     .coerceAtLeast(1)
 val updateRepo: String = (project.findProperty("updateRepo") as String?) ?: "praharj2020/fronteira-sim-releases"
-val signingPassword: String? = System.getenv("SIGNING_PASSWORD")
+val signingPassword: String? = System.getenv("SIGNING_PASSWORD")?.takeIf { it.isNotBlank() }
 
 android {
     namespace = "pt.fronteira.app"
