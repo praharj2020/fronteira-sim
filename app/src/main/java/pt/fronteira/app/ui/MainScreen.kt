@@ -103,7 +103,7 @@ fun MainScreen(vm: MainViewModel, onToggleMonitoring: (Boolean) -> Unit, actions
                     canInstall = vm.perms.installUpdates,
                     onCheck = vm::checkUpdates,
                     onInstall = vm::installUpdate,
-                    onAutoUpdate = vm::setAutoUpdate,
+                    onAutoUpdate = vm::changeAutoUpdate,
                     onAllowInstall = actions.requestInstall,
                 )
             }

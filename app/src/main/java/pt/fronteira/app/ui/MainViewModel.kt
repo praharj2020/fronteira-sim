@@ -116,7 +116,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         MonitorService.refresh(getApplication())
     }
 
-    fun setAutoUpdate(on: Boolean) {
+    fun changeAutoUpdate(on: Boolean) {
         autoUpdate = on
         prefs.autoUpdate = on
     }
