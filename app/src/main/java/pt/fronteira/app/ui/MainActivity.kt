@@ -15,6 +15,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import pt.fronteira.app.AppVisibility
+import pt.fronteira.app.monitor.Notifications
 import pt.fronteira.app.ui.theme.FronteiraTheme
 
 class MainActivity : ComponentActivity() {
@@ -40,6 +41,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        handleIntent(intent)
         setContent {
             FronteiraTheme {
                 MainScreen(
@@ -59,6 +61,19 @@ class MainActivity : ComponentActivity() {
                     ),
                 )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    /** Aberto pelo botão "Ver eSIMs" do aviso: mostra as eSIMs guardadas no ecrã principal. */
+    private fun handleIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(Notifications.EXTRA_SHOW_ESIMS, false) == true) {
+            vm.screen = MainViewModel.Screen.HOME
+            vm.highlightEsims = true
         }
     }
 

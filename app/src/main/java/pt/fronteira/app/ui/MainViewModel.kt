@@ -16,6 +16,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 import pt.fronteira.app.Prefs
+import pt.fronteira.app.data.EsimOffer
+import pt.fronteira.app.data.EsimStore
 import pt.fronteira.app.monitor.MonitorService
 import pt.fronteira.app.monitor.StatusStore
 import pt.fronteira.app.telephony.SimCard
@@ -54,6 +56,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     val status = StatusStore.flow
     val update = Updater.state
+    val esims = EsimStore.flow
+
+    enum class Screen { HOME, SETTINGS }
+
+    var screen by mutableStateOf(Screen.HOME)
+    /** true quando o app foi aberto pelo botão "Ver eSIMs" do aviso. */
+    var highlightEsims by mutableStateOf(false)
+
+    init {
+        EsimStore.load(app)
+    }
 
     var enabled by mutableStateOf(prefs.monitoringEnabled)
         private set
@@ -120,6 +133,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         autoUpdate = on
         prefs.autoUpdate = on
     }
+
+    fun saveEsim(offer: EsimOffer) = EsimStore.save(getApplication(), offer)
+
+    fun deleteEsim(id: String) = EsimStore.delete(getApplication(), id)
 
     fun checkUpdates() {
         viewModelScope.launch { Updater.check() }

@@ -1,6 +1,26 @@
 package pt.fronteira.app.ui
 
 import android.text.format.DateUtils
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import pt.fronteira.app.data.EsimOffer
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -68,52 +88,99 @@ import kotlin.math.roundToInt
 
 @Composable
 fun MainScreen(vm: MainViewModel, onToggleMonitoring: (Boolean) -> Unit, actions: PermissionActions) {
-    val status by vm.status.collectAsStateWithLifecycle()
-    val update by vm.update.collectAsStateWithLifecycle()
-    val insets = WindowInsets.safeDrawing.asPaddingValues()
-
+    BackHandler(enabled = vm.screen == MainViewModel.Screen.SETTINGS) { vm.screen = MainViewModel.Screen.HOME }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        LazyColumn(
-            contentPadding = PaddingValues(
-                start = 20.dp, end = 20.dp,
-                top = insets.calculateTopPadding() + 16.dp,
-                bottom = insets.calculateBottomPadding() + 32.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            item { Header(vm.enabled, onToggleMonitoring) }
-            item { StatusHero(status, vm.enabled, vm.thresholdKm) }
-            if (!vm.perms.allOk) item { PermissionsCard(vm.perms, actions) }
-            item {
-                SimSection(
-                    sims = vm.sims,
-                    dataSubId = vm.dataSubId,
-                    travelSubId = vm.travelSubId,
-                    hasPhonePermission = vm.perms.phone,
-                    onSelect = vm::selectTravelSim,
-                    onOpenSettings = actions.openSimSettings,
-                    onRequestPermission = actions.requestBase,
-                )
-            }
-            item { DistanceCard(vm.thresholdKm, vm::changeThreshold, vm::saveThreshold) }
-            item {
-                UpdateCard(
-                    state = update,
-                    autoUpdate = vm.autoUpdate,
-                    canInstall = vm.perms.installUpdates,
-                    onCheck = vm::checkUpdates,
-                    onInstall = vm::installUpdate,
-                    onAutoUpdate = vm::changeAutoUpdate,
-                    onAllowInstall = actions.requestInstall,
-                )
-            }
-            item { Footer() }
+        when (vm.screen) {
+            MainViewModel.Screen.HOME -> HomeScreen(vm, onToggleMonitoring, actions)
+            MainViewModel.Screen.SETTINGS -> SettingsScreen(vm, onToggleMonitoring, actions)
         }
     }
 }
 
 @Composable
-private fun Header(enabled: Boolean, onToggle: (Boolean) -> Unit) {
+private fun screenPadding(): PaddingValues {
+    val insets = WindowInsets.safeDrawing.asPaddingValues()
+    return PaddingValues(
+        start = 20.dp, end = 20.dp,
+        top = insets.calculateTopPadding() + 16.dp,
+        bottom = insets.calculateBottomPadding() + 32.dp,
+    )
+}
+
+@Composable
+private fun HomeScreen(vm: MainViewModel, onToggleMonitoring: (Boolean) -> Unit, actions: PermissionActions) {
+    val status by vm.status.collectAsStateWithLifecycle()
+    val esims by vm.esims.collectAsStateWithLifecycle()
+    val risky = vm.enabled && (status?.state == ZoneState.APPROACHING || status?.state == ZoneState.OUTSIDE)
+
+    LazyColumn(contentPadding = screenPadding(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        item { Header(vm.enabled) { vm.screen = MainViewModel.Screen.SETTINGS } }
+        item { StatusHero(status, vm.enabled, vm.thresholdKm) }
+        if (!vm.enabled) {
+            item {
+                Button(onClick = { onToggleMonitoring(true) }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                    Text("Ligar vigilância")
+                }
+            }
+        }
+        if (risky) {
+            item {
+                OutlinedButton(onClick = actions.openSimSettings, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                    Text("Trocar SIM de dados")
+                }
+            }
+        }
+        if (risky || vm.highlightEsims) {
+            item {
+                EsimSuggestions(
+                    esims = esims,
+                    onAdd = { vm.screen = MainViewModel.Screen.SETTINGS },
+                    onClose = if (vm.highlightEsims && !risky) ({ vm.highlightEsims = false }) else null,
+                )
+            }
+        }
+        if (!vm.perms.allOk) item { PermissionsCard(vm.perms, actions) }
+        item { Footer() }
+    }
+}
+
+@Composable
+private fun SettingsScreen(vm: MainViewModel, onToggleMonitoring: (Boolean) -> Unit, actions: PermissionActions) {
+    val update by vm.update.collectAsStateWithLifecycle()
+    val esims by vm.esims.collectAsStateWithLifecycle()
+
+    LazyColumn(contentPadding = screenPadding(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        item { SettingsTopBar { vm.screen = MainViewModel.Screen.HOME } }
+        item { MonitoringCard(vm.enabled, onToggleMonitoring) }
+        item {
+            SimSection(
+                sims = vm.sims,
+                dataSubId = vm.dataSubId,
+                travelSubId = vm.travelSubId,
+                hasPhonePermission = vm.perms.phone,
+                onSelect = vm::selectTravelSim,
+                onOpenSettings = actions.openSimSettings,
+                onRequestPermission = actions.requestBase,
+            )
+        }
+        item { DistanceCard(vm.thresholdKm, vm::changeThreshold, vm::saveThreshold) }
+        item {
+            UpdateCard(
+                state = update,
+                autoUpdate = vm.autoUpdate,
+                canInstall = vm.perms.installUpdates,
+                onCheck = vm::checkUpdates,
+                onInstall = vm::installUpdate,
+                onAutoUpdate = vm::changeAutoUpdate,
+                onAllowInstall = actions.requestInstall,
+            )
+        }
+        item { EsimSettings(esims, onSave = vm::saveEsim, onDelete = vm::deleteEsim) }
+    }
+}
+
+@Composable
+private fun Header(enabled: Boolean, onOpenSettings: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
         Box(
             Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primary),
@@ -130,7 +197,40 @@ private fun Header(enabled: Boolean, onToggle: (Boolean) -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Switch(checked = enabled, onCheckedChange = onToggle)
+        FilledTonalIconButton(onClick = onOpenSettings) {
+            Icon(Icons.Filled.Settings, contentDescription = "Definições")
+        }
+    }
+}
+
+@Composable
+private fun SettingsTopBar(onBack: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
+        }
+        Spacer(Modifier.width(4.dp))
+        Text("Definições", style = MaterialTheme.typography.headlineMedium)
+    }
+}
+
+@Composable
+private fun MonitoringCard(enabled: Boolean, onToggle: (Boolean) -> Unit) {
+    val bg = if (enabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+    Surface(shape = MaterialTheme.shapes.medium, color = bg, modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("App ativo", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    if (enabled) "Vigia a fronteira em segundo plano e arranca sozinho quando o telefone liga."
+                    else "Desligado: sem GPS, sem avisos e sem gasto de bateria.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Switch(checked = enabled, onCheckedChange = onToggle)
+        }
     }
 }
 
@@ -447,5 +547,187 @@ private fun Footer() {
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 4.dp),
+    )
+}
+
+// ---------- eSIMs de viagem ----------
+
+/** Cartão no ecrã principal com as eSIMs guardadas, mostrado quando são precisas. */
+@Composable
+private fun EsimSuggestions(esims: List<EsimOffer>, onAdd: () -> Unit, onClose: (() -> Unit)?) {
+    SectionCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                SectionTitle(Icons.Filled.Star, "As suas eSIMs de viagem")
+            }
+            if (onClose != null) TextButton(onClick = onClose) { Text("Fechar") }
+        }
+        Spacer(Modifier.height(8.dp))
+        if (esims.isEmpty()) {
+            Text(
+                "Ainda não guardou nenhuma sugestão de eSIM. Guarde nas Definições as que costuma usar, para as ter à mão perto da fronteira.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(onClick = onAdd) { Text("Adicionar eSIM") }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                esims.forEach { EsimRow(it, onClick = null) }
+            }
+        }
+    }
+}
+
+/** Secção no fim das Definições para gerir a lista. */
+@Composable
+private fun EsimSettings(esims: List<EsimOffer>, onSave: (EsimOffer) -> Unit, onDelete: (String) -> Unit) {
+    var editing by remember { mutableStateOf<EsimOffer?>(null) }
+    var creating by remember { mutableStateOf(false) }
+
+    SectionCard {
+        SectionTitle(
+            Icons.Filled.Star, "eSIMs de viagem",
+            "Guarde marcas e planos de eSIM para se lembrar deles quando sair da zona de roaming.",
+        )
+        Spacer(Modifier.height(12.dp))
+        if (esims.isEmpty()) {
+            Text("Nenhuma eSIM guardada.", style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                esims.forEach { e -> EsimRow(e, onClick = { editing = e }) }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = { creating = true }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Adicionar eSIM")
+        }
+    }
+
+    val current = editing
+    if (creating || current != null) {
+        EsimDialog(
+            initial = current,
+            onDismiss = { creating = false; editing = null },
+            onSave = { offer -> onSave(offer); creating = false; editing = null },
+            onDelete = if (current != null) ({ onDelete(current.id); editing = null }) else null,
+        )
+    }
+}
+
+@Composable
+private fun EsimRow(e: EsimOffer, onClick: (() -> Unit)?) {
+    val uriHandler = LocalUriHandler.current
+    var base = Modifier
+        .fillMaxWidth()
+        .clip(MaterialTheme.shapes.small)
+        .background(MaterialTheme.colorScheme.surfaceContainer)
+    if (onClick != null) base = base.clickable(onClick = onClick)
+    Column(base.padding(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(e.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f),
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (e.price.isNotBlank()) Pill(e.price)
+            if (onClick != null) {
+                Spacer(Modifier.width(6.dp))
+                Icon(Icons.Filled.Edit, contentDescription = "Editar", modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        val details = listOf(e.plan, e.coverage).filter { it.isNotBlank() }.joinToString(" · ")
+        if (details.isNotBlank()) {
+            Text(details, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (e.notes.isNotBlank()) {
+            Text(e.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        e.url?.let { url ->
+            TextButton(
+                onClick = { runCatching { uriHandler.openUri(url) } },
+                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
+            ) { Text("Abrir site ↗", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
+    }
+}
+
+@Composable
+private fun EsimDialog(
+    initial: EsimOffer?,
+    onDismiss: () -> Unit,
+    onSave: (EsimOffer) -> Unit,
+    onDelete: (() -> Unit)?,
+) {
+    var name by remember { mutableStateOf(initial?.name ?: "") }
+    var link by remember { mutableStateOf(initial?.link ?: "") }
+    var price by remember { mutableStateOf(initial?.price ?: "") }
+    var plan by remember { mutableStateOf(initial?.plan ?: "") }
+    var coverage by remember { mutableStateOf(initial?.coverage ?: "") }
+    var notes by remember { mutableStateOf(initial?.notes ?: "") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (initial == null) "Nova eSIM" else "Editar eSIM") },
+        text = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                EsimField(name, { name = it }, "Nome / marca *", "ex.: Airalo, Holafly")
+                EsimField(link, { link = it }, "Link", "ex.: airalo.com/switzerland", KeyboardType.Uri)
+                EsimField(price, { price = it }, "Valor", "ex.: 9,50 €")
+                EsimField(plan, { plan = it }, "Plano", "ex.: 10 GB · 30 dias")
+                EsimField(coverage, { coverage = it }, "Países", "ex.: Suíça, Reino Unido")
+                EsimField(notes, { notes = it }, "Notas", "ex.: código de desconto, conta usada", singleLine = false)
+                if (onDelete != null) {
+                    TextButton(onClick = onDelete) {
+                        Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Apagar", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = name.isNotBlank(),
+                onClick = {
+                    val base = initial ?: EsimOffer(name = name.trim())
+                    onSave(
+                        base.copy(
+                            name = name.trim(), link = link.trim(), price = price.trim(),
+                            plan = plan.trim(), coverage = coverage.trim(), notes = notes.trim(),
+                        ),
+                    )
+                },
+            ) { Text("Guardar") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
+}
+
+@Composable
+private fun EsimField(
+    value: String,
+    onChange: (String) -> Unit,
+    label: String,
+    placeholder: String,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    singleLine: Boolean = true,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label) },
+        placeholder = { Text(placeholder) },
+        singleLine = singleLine,
+        minLines = if (singleLine) 1 else 2,
+        keyboardOptions = KeyboardOptions(
+            keyboardType = keyboardType,
+            capitalization = if (keyboardType == KeyboardType.Uri) KeyboardCapitalization.None else KeyboardCapitalization.Sentences,
+        ),
+        modifier = Modifier.fillMaxWidth(),
     )
 }

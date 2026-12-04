@@ -13,6 +13,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import pt.fronteira.app.R
+import pt.fronteira.app.data.EsimStore
 import pt.fronteira.app.geo.Zone
 import pt.fronteira.app.telephony.SimCard
 import pt.fronteira.app.ui.MainActivity
@@ -58,6 +59,16 @@ object Notifications {
     private fun openAppIntent(context: Context): PendingIntent = PendingIntent.getActivity(
         context, 0,
         Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    const val EXTRA_SHOW_ESIMS = "pt.fronteira.app.SHOW_ESIMS"
+
+    private fun openEsimsIntent(context: Context): PendingIntent = PendingIntent.getActivity(
+        context, 3,
+        Intent(context, MainActivity::class.java)
+            .putExtra(EXTRA_SHOW_ESIMS, true)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
@@ -133,16 +144,23 @@ object Notifications {
             Intent(context, AlertActionReceiver::class.java).setAction(AlertActionReceiver.ACTION_SNOOZE),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val n = NotificationCompat.Builder(context, CH_ALERTS)
+        val esims = EsimStore.list(context)
+        val fullText = if (esims.isEmpty()) text
+        else "$text\n\neSIMs guardados: " + esims.take(3).joinToString(", ") { e ->
+            if (e.price.isNotBlank()) "${e.name} (${e.price})" else e.name
+        }
+        val builder = NotificationCompat.Builder(context, CH_ALERTS)
             .setSmallIcon(R.drawable.ic_stat_border)
             .setColor(ContextCompat.getColor(context, R.color.brand))
             .setContentTitle(title)
             .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(fullText))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
             .setContentIntent(switchSimIntent(context))
             .addAction(0, if (travel != null) "Trocar SIM de dados" else "Abrir definições de SIM", switchSimIntent(context))
+        if (esims.isNotEmpty()) builder.addAction(0, "Ver eSIMs", openEsimsIntent(context))
+        val n = builder
             .addAction(0, "Adiar 1 h", snooze)
             .setAutoCancel(false)
             .build()

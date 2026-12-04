@@ -11,6 +11,7 @@ App Android que avisa quando você chega a **5 km de um país fora da zona de ro
 - Também deteta quando o telefone se liga a **uma rede estrangeira** ou a **uma rede de barco/avião** (MCC 901), mesmo sem GPS.
 - O aviso tem um botão **"Trocar SIM de dados"** que abre a gestão de SIM do sistema (no Samsung, o "Gestor de cartões SIM"). Quando você volta, o aviso desaparece se a troca foi feita.
 - Ao regressar à zona, sugere voltar ao SIM principal.
+- **Definições** (ícone de engrenagem): chave on/off do app, SIM de viagem, distância do aviso, atualizações e uma lista de **eSIMs de viagem** (nome, link, valor, plano, países, notas). As eSIMs guardadas aparecem no ecrã principal e no aviso ("Ver eSIMs") quando se aproxima de uma fronteira.
 - **Auto-atualização:** verifica 2x por dia as Releases do repositório público `praharj2020/fronteira-sim-releases` (que só tem os APKs; o código fica privado aqui), confirma o SHA-256 e a assinatura e instala. No Android 12+, a partir da 2.ª atualização a instalação é feita sem confirmação.
 
 "Zona" = UE-27 + Islândia, Noruega e Liechtenstein. Ficam fora, entre outros: Suíça, Reino Unido, Gibraltar, Andorra, Mónaco, São Marinho, Balcãs fora da UE, Turquia, Ucrânia, Moldávia e Marrocos (Ceuta/Melilla).
