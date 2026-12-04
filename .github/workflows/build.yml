@@ -1,33 +1,93 @@
-name: Build (verificação)
+name: Build & Release
 
+# Cada push para main compila o APK assinado e publica-o no repositório PÚBLICO
+# praharj2020/fronteira-sim-releases, de onde os telefones se atualizam sozinhos.
+# O código deste repositório pode (e deve) ficar privado.
 on:
   push:
     branches: [main]
-  pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: 1.0.${{ github.run_number }}
+      SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+      RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
+
+      - id: java
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Compilar APK de teste
+          java-version: "17"
+
+      - id: gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - id: apk
+        name: Compilar APK
         run: |
           chmod +x gradlew
           set -o pipefail
-          ./gradlew --no-daemon assembleDebug 2>&1 | tee build.log
+          ./gradlew --no-daemon assembleRelease -PappVersionName=$VERSION 2>&1 | tee build.log
+          cp app/build/outputs/apk/release/app-release.apk Fronteira.apk
+
       - name: Resumo de erros
         if: failure()
         run: |
           MSG=$(grep -E "^e: |error:|What went wrong|FAILURE|Could not|> " build.log | head -60 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
           echo "::error title=Build falhou::$MSG"
-      - uses: actions/upload-artifact@v4
+
+      - name: Verificar secrets
+        id: secrets
+        run: |
+          ok=true
+          if [ -z "$SIGNING_PASSWORD" ]; then echo "::warning::Falta o secret SIGNING_PASSWORD — o APK foi assinado com a chave de teste e NÃO é publicado."; ok=false; fi
+          if [ -z "$RELEASES_TOKEN" ]; then echo "::warning::Falta o secret RELEASES_TOKEN — o APK não é publicado em fronteira-sim-releases."; ok=false; fi
+          echo "publish=$ok" >> "$GITHUB_OUTPUT"
+
+      - id: rel
+        name: Release (este repositório)
+        if: steps.secrets.outputs.publish == 'true'
+        uses: softprops/action-gh-release@v2
         with:
-          name: Fronteira-debug
-          path: app/build/outputs/apk/debug/*.apk
-          retention-days: 7
+          tag_name: v${{ env.VERSION }}
+          name: Fronteira ${{ env.VERSION }}
+          body: ${{ github.event.head_commit.message }}
+          files: Fronteira.apk
+
+      - id: pub
+        name: Publicar no repositório público de atualizações
+        if: steps.secrets.outputs.publish == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          token: ${{ secrets.RELEASES_TOKEN }}
+          repository: praharj2020/fronteira-sim-releases
+          tag_name: v${{ env.VERSION }}
+          name: Fronteira ${{ env.VERSION }}
+          body: ${{ github.event.head_commit.message }}
+          files: Fronteira.apk
+          make_latest: "true"
+
+      # Resultado + fim do log no branch ci-status, para ler com git mesmo com o repositório privado.
+      - name: Estado da compilação -> branch ci-status
+        if: always()
+        run: |
+          mkdir -p /tmp/st && cd /tmp/st
+          git init -q && git checkout -q -b ci-status
+          echo "run=${{ github.run_number }} version=$VERSION status=${{ job.status }} sha=${{ github.sha }}" > status.txt
+          echo "signing_secret=${{ secrets.SIGNING_PASSWORD != '' }} releases_token=${{ secrets.RELEASES_TOKEN != '' }}" >> status.txt
+          echo "apk=${{ steps.apk.outcome }} rel=${{ steps.rel.outcome }} pub=${{ steps.pub.outcome }}" >> status.txt
+          [ -f "$GITHUB_WORKSPACE/build.log" ] && tail -c 80000 "$GITHUB_WORKSPACE/build.log" > build.log || true
+          git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "run ${{ github.run_number }}: ${{ job.status }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-status

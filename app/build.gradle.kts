@@ -6,14 +6,14 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// Versão vem da tag do GitHub (v1.2.3 -> 1.2.3). Localmente usa 0.1.0.
+// Versão definida pelo workflow (1.0.<n.º da compilação>). Localmente usa 0.1.0.
 val appVersionName: String = (project.findProperty("appVersionName") as String?) ?: "0.1.0"
 val appVersionCode: Int = appVersionName.split('.', '-')
     .mapNotNull { it.toIntOrNull() }
     .plus(listOf(0, 0, 0))
-    .let { it[0] * 10000 + it[1] * 100 + it[2] }
+    .let { it[0] * 1_000_000 + it[1] * 10_000 + it[2] }
     .coerceAtLeast(1)
-val updateRepo: String = (project.findProperty("updateRepo") as String?) ?: "praharj2020/fronteira-sim"
+val updateRepo: String = (project.findProperty("updateRepo") as String?) ?: "praharj2020/fronteira-sim-releases"
 val signingPassword: String? = System.getenv("SIGNING_PASSWORD")
 
 android {

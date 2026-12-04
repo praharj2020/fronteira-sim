@@ -2,7 +2,7 @@
 
 App Android que avisa quando você chega a **5 km de um país fora da zona de roaming da UE** e sugere passar os dados móveis para outro SIM, escolhido previamente.
 
-**Baixar:** [última versão (Fronteira.apk)](https://github.com/praharj2020/fronteira-sim/releases/latest/download/Fronteira.apk)
+**Baixar:** [última versão (Fronteira.apk)](https://github.com/praharj2020/fronteira-sim-releases/releases/latest/download/Fronteira.apk)
 
 ## O que faz
 
@@ -11,7 +11,7 @@ App Android que avisa quando você chega a **5 km de um país fora da zona de ro
 - Também deteta quando o telefone se liga a **uma rede estrangeira** ou a **uma rede de barco/avião** (MCC 901), mesmo sem GPS.
 - O aviso tem um botão **"Trocar SIM de dados"** que abre a gestão de SIM do sistema (no Samsung, o "Gestor de cartões SIM"). Quando você volta, o aviso desaparece se a troca foi feita.
 - Ao regressar à zona, sugere voltar ao SIM principal.
-- **Auto-atualização:** verifica as Releases deste repositório 2x por dia, confirma o SHA-256 e a assinatura e instala. No Android 12+, a partir da 2.ª atualização a instalação é feita sem confirmação.
+- **Auto-atualização:** verifica 2x por dia as Releases do repositório público `praharj2020/fronteira-sim-releases` (que só tem os APKs; o código fica privado aqui), confirma o SHA-256 e a assinatura e instala. No Android 12+, a partir da 2.ª atualização a instalação é feita sem confirmação.
 
 "Zona" = UE-27 + Islândia, Noruega e Liechtenstein. Ficam fora, entre outros: Suíça, Reino Unido, Gibraltar, Andorra, Mónaco, São Marinho, Balcãs fora da UE, Turquia, Ucrânia, Moldávia e Marrocos (Ceuta/Melilla).
 
@@ -21,11 +21,19 @@ Apps comuns **não podem** trocar o SIM de dados nem desligar os dados móveis. 
 
 ## Publicar uma nova versão
 
-1. Faça commit das alterações em `main`. O workflow **Build** compila um APK de teste.
-2. Crie uma tag, por exemplo `git tag v1.0.1 && git push --tags`, ou use **Actions → Release → Run workflow**.
-3. O workflow **Release** gera o `Fronteira.apk` assinado e publica a Release. Os telefones atualizam-se sozinhos.
+Basta fazer push para `main`. O workflow **Build & Release**:
+1. compila o APK assinado com a versão `1.0.<n.º da compilação>`;
+2. cria a Release neste repositório e em `praharj2020/fronteira-sim-releases` (público), de onde os telefones se atualizam;
+3. grava o resultado e o fim do log no branch `ci-status`.
 
-A assinatura usa `signing/release.p12`, protegido pelo secret `SIGNING_PASSWORD`. **Não perca essa senha:** sem ela, as novas versões não conseguem atualizar o app já instalado.
+Secrets necessários (Settings → Secrets and variables → Actions):
+
+| Secret | Para quê |
+|---|---|
+| `SIGNING_PASSWORD` | Senha de `signing/release.p12`. **Não a perca:** sem ela, as novas versões não conseguem atualizar o app já instalado. |
+| `RELEASES_TOKEN` | Token do GitHub (fine-grained) com permissão *Contents: Read and write* só em `fronteira-sim-releases`. |
+
+Se faltar algum dos dois, o APK é compilado mas não é publicado.
 
 ## Estrutura
 
