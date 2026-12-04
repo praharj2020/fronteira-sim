@@ -135,8 +135,11 @@ object Notifications {
             Reason.MARITIME -> "As redes de barcos e aviões cobram tarifas muito altas."
             else -> "Os dados móveis deste SIM vão ser cobrados como roaming."
         }
-        val todo = if (travel != null) "Mude os dados móveis para «${travel.label}» (SIM ${travel.slot + 1})."
-        else "Desligue os dados móveis do SIM atual ou escolha um SIM de viagem no app."
+        val todo = when {
+            travel == null -> "Desligue os dados móveis do SIM atual ou escolha um SIM de viagem no app."
+            !travel.active -> "Ligue ${if (travel.isEsim) "a eSIM" else "o chip"} «${travel.label}» no Gerenciador de chip e escolha-${if (travel.isEsim) "a" else "o"} em «Dados móveis»."
+            else -> "Mude os dados móveis para «${travel.label}»."
+        }
         val text = "$what $todo"
 
         val snooze = PendingIntent.getBroadcast(
@@ -158,7 +161,7 @@ object Notifications {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
             .setContentIntent(switchSimIntent(context))
-            .addAction(0, if (travel != null) "Trocar SIM de dados" else "Abrir definições de SIM", switchSimIntent(context))
+            .addAction(0, if (travel != null) "Trocar SIM de dados" else "Abrir gestão de SIM", switchSimIntent(context))
         if (esims.isNotEmpty()) builder.addAction(0, "Ver eSIMs", openEsimsIntent(context))
         val n = builder
             .addAction(0, "Adiar 1 h", snooze)

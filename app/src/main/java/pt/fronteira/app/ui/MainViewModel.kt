@@ -91,8 +91,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         sims = Sims.list(ctx)
         dataSubId = Sims.defaultDataSubId()
         // Sem SIM de viagem escolhido e com 2 SIM: sugere o que não está nos dados
-        if (travelSubId < 0 && sims.size == 2) {
-            sims.firstOrNull { it.subId != dataSubId }?.let { selectTravelSim(it.subId) }
+        val activeSims = sims.filter { it.active }
+        if (travelSubId < 0 && activeSims.size == 2) {
+            activeSims.firstOrNull { it.subId != dataSubId }?.let { selectTravelSim(it.subId) }
         }
         if (enabled) {
             if (MonitorService.hasLocationPermission(ctx)) MonitorService.start(ctx) else setMonitoring(false)
@@ -117,6 +118,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         travelSubId = subId
         prefs.travelSubId = subId
         MonitorService.refresh(getApplication())
+    }
+
+    fun forgetSim(subId: Int) {
+        val ctx = getApplication<Application>()
+        Sims.forget(ctx, subId)
+        if (travelSubId == subId) selectTravelSim(-1)
+        sims = Sims.list(ctx)
     }
 
     fun changeThreshold(km: Float) {

@@ -159,6 +159,7 @@ private fun SettingsScreen(vm: MainViewModel, onToggleMonitoring: (Boolean) -> U
                 travelSubId = vm.travelSubId,
                 hasPhonePermission = vm.perms.phone,
                 onSelect = vm::selectTravelSim,
+                onForget = vm::forgetSim,
                 onOpenSettings = actions.openSimSettings,
                 onRequestPermission = actions.requestBase,
             )
@@ -380,6 +381,7 @@ private fun SimSection(
     travelSubId: Int,
     hasPhonePermission: Boolean,
     onSelect: (Int) -> Unit,
+    onForget: (Int) -> Unit,
     onOpenSettings: () -> Unit,
     onRequestPermission: () -> Unit,
 ) {
@@ -395,10 +397,22 @@ private fun SimSection(
             sims.isEmpty() -> Text("Nenhum SIM ativo encontrado.", style = MaterialTheme.typography.bodyMedium)
             else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 sims.forEach { sim ->
-                    SimRow(sim, selected = sim.subId == travelSubId, isData = sim.subId == dataSubId) { onSelect(sim.subId) }
+                    SimRow(
+                        sim,
+                        selected = sim.subId == travelSubId,
+                        isData = sim.subId == dataSubId,
+                        onForget = { onForget(sim.subId) },
+                    ) { onSelect(sim.subId) }
                 }
             }
         }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            "Não vê a sua eSIM? Ligue-a uma vez no Gerenciador de chip e volte aqui. " +
+                "A partir daí o app lembra-se dela, mesmo quando estiver desligada.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Spacer(Modifier.height(12.dp))
         OutlinedButton(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
             Text("Abrir gestão de SIM (testar atalho)")
@@ -407,7 +421,7 @@ private fun SimSection(
 }
 
 @Composable
-private fun SimRow(sim: SimCard, selected: Boolean, isData: Boolean, onClick: () -> Unit) {
+private fun SimRow(sim: SimCard, selected: Boolean, isData: Boolean, onForget: () -> Unit, onClick: () -> Unit) {
     val border = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
     val bg = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f) else Color.Transparent
     Row(
@@ -424,11 +438,16 @@ private fun SimRow(sim: SimCard, selected: Boolean, isData: Boolean, onClick: ()
         Column(Modifier.weight(1f)) {
             Text(sim.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val extra = buildList {
-                add("SIM ${sim.slot + 1}")
+                if (sim.isEsim) add("eSIM") else if (sim.slot >= 0) add("SIM ${sim.slot + 1}")
                 if (sim.carrier.isNotBlank() && !sim.carrier.equals(sim.name, true)) add(sim.carrier)
-                if (sim.isEsim) add("eSIM")
+                if (!sim.active) add("desligado agora")
             }.joinToString(" · ")
             Text(extra, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (!sim.active) {
+                TextButton(onClick = onForget, contentPadding = PaddingValues(0.dp)) {
+                    Text("Esquecer este chip", style = MaterialTheme.typography.labelMedium)
+                }
+            }
         }
         if (isData) Pill("Dados agora")
         Spacer(Modifier.width(6.dp))

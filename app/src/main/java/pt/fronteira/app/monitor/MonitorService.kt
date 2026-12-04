@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.Looper
 import android.telephony.ServiceState
+import android.telephony.SubscriptionManager
 import android.telephony.TelephonyCallback
 import android.telephony.TelephonyManager
 import androidx.annotation.RequiresApi
@@ -52,6 +53,7 @@ class MonitorService : Service() {
     @Volatile private var tier: Tier? = null
     @Volatile private var lastLocation: Location? = null
     private var telephonyCallback: Any? = null
+    private var subsListener: SubscriptionManager.OnSubscriptionsChangedListener? = null
 
     private val locationCallback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
@@ -93,6 +95,7 @@ class MonitorService : Service() {
         if (tier == null) {
             requestUpdates(Tier.MID)
             registerTelephony()
+            registerSubscriptions()
         }
         refreshNow()
         return START_STICKY
@@ -152,7 +155,17 @@ class MonitorService : Service() {
         StatusStore.update(this, status)
         Notifications.updateOngoing(this, status)
 
-        val travelSub = prefs.travelSubId
+        var travelSub = prefs.travelSubId
+        val sims = Sims.list(this)
+        val travelSim = sims.firstOrNull { it.subId == travelSub }
+        val dataSim = sims.firstOrNull { it.subId == dataSub }
+        // Se uma eSIM voltar com outro ID, reconhece-a pelo nome
+        if (travelSub >= 0 && dataSub != travelSub && travelSim != null && dataSim != null &&
+            travelSim.isEsim == dataSim.isEsim && travelSim.name == dataSim.name
+        ) {
+            travelSub = dataSub
+            prefs.travelSubId = dataSub
+        }
         val onTravelSim = travelSub >= 0 && dataSub == travelSub
         val action = AlertEngine.decide(
             status = status,
@@ -165,7 +178,7 @@ class MonitorService : Service() {
         )
         when (action) {
             is AlertEngine.Action.Alert -> {
-                val travel = Sims.list(this).firstOrNull { it.subId == travelSub }
+                val travel = sims.firstOrNull { it.subId == travelSub }
                 Notifications.alert(this, status, travel)
                 prefs.lastAlertKey = action.key
                 prefs.lastAlertAt = System.currentTimeMillis()
@@ -219,6 +232,31 @@ class MonitorService : Service() {
         }
     }
 
+    /** Sempre que um chip/eSIM é ligado ou desligado: memoriza-o e reavalia. */
+    private fun registerSubscriptions() {
+        if (subsListener != null || !Sims.hasPhonePermission(this)) return
+        val sm = getSystemService(SubscriptionManager::class.java) ?: return
+        val listener = object : SubscriptionManager.OnSubscriptionsChangedListener() {
+            override fun onSubscriptionsChanged() {
+                scope.launch {
+                    Sims.list(this@MonitorService)
+                    evaluate(lastLocation)
+                }
+            }
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                sm.addOnSubscriptionsChangedListener(ContextCompat.getMainExecutor(this), listener)
+            } else {
+                @Suppress("DEPRECATION")
+                sm.addOnSubscriptionsChangedListener(listener)
+            }
+            subsListener = listener
+        } catch (e: Exception) {
+            subsListener = null
+        }
+    }
+
     @RequiresApi(Build.VERSION_CODES.S)
     private inner class NetworkCallback : TelephonyCallback(), TelephonyCallback.ServiceStateListener {
         override fun onServiceStateChanged(serviceState: ServiceState) {
@@ -239,6 +277,13 @@ class MonitorService : Service() {
                 }
             }
         }
+        subsListener?.let { l ->
+            try {
+                getSystemService(SubscriptionManager::class.java)?.removeOnSubscriptionsChangedListener(l)
+            } catch (_: Exception) {
+            }
+        }
+        subsListener = null
         scope.cancel()
         executor.shutdown()
         tier = null
